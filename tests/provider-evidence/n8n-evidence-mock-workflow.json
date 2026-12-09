@@ -1,0 +1,105 @@
+{
+  "name": "MITSURI - TEST - Provider Evidence",
+  "active": false,
+  "nodes": [
+    {
+      "id": "1ac44989-63fe-4456-bd91-1abf671e5bf3",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mitsuri-ai/test-provider-evidence",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "c4cd5d9b-ced9-4cc5-bd61-dcca7c6525a0"
+    },
+    {
+      "id": "718938af-5286-4bb0-b6c8-221e1c797792",
+      "name": "Mock Gemini API",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "\nconst request = $input.first().json.body ?? {};\nconst scenario = request.scenario ?? 'valid_503';\n\nconst response = {\n  statusCode: 503,\n  headers: {},\n  body: {\n    error: {\n      code: 503,\n      status: 'UNAVAILABLE',\n      message: 'MOCK_PRIVATE_PROVIDER_MESSAGE'\n    }\n  }\n};\n\nswitch (scenario) {\n\n  case 'valid_503':\n    break;\n\n  case 'retry_after_120':\n    response.headers['retry-after'] = '120';\n    break;\n\n  case 'retry_after_901':\n    response.headers['retry-after'] = '901';\n    break;\n\n  case 'invalid_retry_after':\n    response.headers['retry-after'] = 'invalid';\n    break;\n\n  case 'wrong_error_code':\n    response.body.error.code = 502;\n    break;\n\n  case 'wrong_error_status':\n    response.body.error.status = 'INTERNAL';\n    break;\n\n  case 'missing_error_body':\n    response.body = {};\n    break;\n\n  case 'gateway_502':\n    response.statusCode = 502;\n    break;\n\n  case 'rate_limit_429':\n    response.statusCode = 429;\n    response.body.error.code = 429;\n    response.body.error.status = 'RESOURCE_EXHAUSTED';\n    break;\n\n  case 'timeout_504':\n    response.statusCode = 504;\n    break;\n\n  case 'invalid_success':\n    response.statusCode = 200;\n    response.body = {};\n    break;\n\n  case 'success_200':\n    response.statusCode = 200;\n    response.body = {\n      candidates: [{\n        finishReason: 'STOP',\n        content: {\n          parts: [{\n            text: JSON.stringify({\n              headline: 'Mitsuri Mock',\n              caption: 'Isolated workflow test'\n            })\n          }]\n        }\n      }],\n      modelVersion: 'gemini-3.5-flash-lite',\n      usageMetadata: {\n        promptTokenCount: 100,\n        candidatesTokenCount: 50,\n        totalTokenCount: 150\n      }\n    };\n    break;\n\n  default:\n    throw new Error('Unknown mock scenario.');\n}\n\nreturn [{ json: response }];\n"
+      }
+    },
+    {
+      "id": "6b3e9d77-5667-442f-9e96-9d9dac63d444",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const httpResponse = $input.first().json;\nconst request = $('Webhook').first().json.body;\n\nconst statusCode = httpResponse.statusCode;\nconst response = httpResponse.body;\n\nfunction errorResponse(\n  status,\n  type,\n  message,\n  evidence = null\n) {\n  return [{\n    json: {\n      status_code: status,\n      response: {\n        error: {\n          type: type,\n          message: message\n        },\n        metadata: {\n          schema_version: '1.0',\n          request_id: request.request_id,\n          provider: 'google',\n          workflow_version: 'v3',\n          model: 'gemini-3.5-flash-lite'\n        },\n        ...(evidence !== null\n          ? { provider_evidence: evidence }\n          : {})\n      }\n    }\n  }];\n}\n\n\n// Provider evidence extraction.\n// Evidence is a retry candidate, not proof of non-execution.\n\nfunction isRecord(value) {\n  return value !== null\n    && typeof value === 'object'\n    && !Array.isArray(value);\n}\n\nfunction parseRetryAfter(headers) {\n\n  if (headers === undefined || headers === null) {\n    return { valid: true, seconds: null };\n  }\n\n  if (!isRecord(headers)) {\n    return { valid: false, seconds: null };\n  }\n\n  const matches = Object.entries(headers)\n    .filter(([key]) =>\n      key.toLowerCase() === 'retry-after'\n    );\n\n  if (matches.length === 0) {\n    return { valid: true, seconds: null };\n  }\n\n  if (matches.length !== 1) {\n    return { valid: false, seconds: null };\n  }\n\n  const value = matches[0][1];\n\n  // Initial implementation accepts delta-seconds only.\n  if (\n    typeof value !== 'string'\n    || !/^[0-9]{1,10}$/.test(value.trim())\n  ) {\n    return { valid: false, seconds: null };\n  }\n\n  const seconds = Number(value.trim());\n\n  if (\n    !Number.isSafeInteger(seconds)\n    || seconds < 0\n    || seconds > 900\n  ) {\n    return { valid: false, seconds: null };\n  }\n\n  return { valid: true, seconds };\n}\n\nfunction extractProviderEvidence(\n  status,\n  body,\n  headers\n) {\n\n  // Conservative initial allowlist.\n  if (status !== 503) {\n    return null;\n  }\n\n  if (\n    typeof request?.request_id !== 'string'\n    || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i\n      .test(request.request_id)\n  ) {\n    return null;\n  }\n\n  if (\n    !isRecord(body)\n    || !isRecord(body.error)\n    || body.error.code !== 503\n    || body.error.status !== 'UNAVAILABLE'\n    || typeof body.error.message !== 'string'\n    || body.error.message.trim() === ''\n  ) {\n    return null;\n  }\n\n  // Reject contradictory success information.\n  if (\n    Object.hasOwn(body, 'candidates')\n    || Object.hasOwn(body, 'usageMetadata')\n    || Object.hasOwn(body, 'data')\n  ) {\n    return null;\n  }\n\n  const retryAfter = parseRetryAfter(headers);\n\n  if (!retryAfter.valid) {\n    return null;\n  }\n\n  return {\n    schema_version: '1.0',\n    source: 'provider_http_response',\n    http_status: 503,\n    provider_error_code: 503,\n    provider_error_status: 'UNAVAILABLE',\n    rejection_confirmed: true,\n    temporary_rate_limit: false,\n    retry_after_seconds: retryAfter.seconds\n  };\n}\n\n// Validate HTTP response structure\nif (!Number.isInteger(statusCode)) {\n  return errorResponse(\n    502,\n    'invalid_response',\n    'Invalid provider HTTP response.'\n  );\n}\n\n// Handle provider HTTP errors\nif (statusCode < 200 || statusCode >= 300) {\n  const errors = {\n    400: ['bad_request', 'Invalid AI request.'],\n    401: ['authentication_error', 'AI authentication failed.'],\n    403: ['authentication_error', 'AI access denied.'],\n    408: ['timeout', 'AI request timed out.'],\n    429: ['rate_limit', 'AI rate limit reached.'],\n    500: ['http_error', 'AI provider internal error.'],\n    502: ['http_error', 'AI provider gateway error.'],\n    503: ['service_unavailable', 'AI provider temporarily unavailable.'],\n    504: ['timeout', 'AI provider gateway timeout.']\n  };\n\n  const [type, message] = errors[statusCode] ??\n    ['http_error', 'AI provider returned an error.'];\n\n  const safeStatus =\n    statusCode >= 400 && statusCode <= 599\n      ? statusCode\n      : 502;\n\n  const evidence = extractProviderEvidence(\n    statusCode,\n    response,\n    httpResponse.headers\n  );\n\n  return errorResponse(\n    safeStatus,\n    type,\n    message,\n    evidence\n  );\n}\n\n// Validate Gemini response\nconst candidate = response?.candidates?.[0];\n\nif (!candidate) {\n  return errorResponse(\n    502,\n    'invalid_response',\n    'Gemini returned no candidate.'\n  );\n}\n\nif (candidate.finishReason !== 'STOP') {\n  return errorResponse(\n    502,\n    'invalid_response',\n    'Gemini generation did not complete normally.'\n  );\n}\n\nconst rawText = candidate.content?.parts\n  ?.filter(part =>\n    !part.thought &&\n    typeof part.text === 'string'\n  )\n  .map(part => part.text)\n  .join('');\n\nif (!rawText) {\n  return errorResponse(\n    502,\n    'invalid_response',\n    'Gemini returned empty content.'\n  );\n}\n\nconst cleanedText = rawText\n  .replace(/^```(?:json)?\\s*/i, '')\n  .replace(/\\s*```$/, '')\n  .trim();\n\nlet content;\n\ntry {\n  content = JSON.parse(cleanedText);\n} catch (error) {\n  return errorResponse(\n    502,\n    'invalid_response',\n    'Gemini returned invalid JSON.'\n  );\n}\n\nif (\n  !content ||\n  typeof content !== 'object' ||\n  Array.isArray(content)\n) {\n  return errorResponse(\n    502,\n    'invalid_response',\n    'Invalid Gemini content structure.'\n  );\n}\n\nconst usage = response.usageMetadata ?? {};\n\n// Successful response\nreturn [{\n  json: {\n    status_code: 200,\n    response: {\n      data: content,\n      metadata: {\n        schema_version: '1.0',\n        request_id: request.request_id,\n        provider: 'google',\n        model: response.modelVersion ??\n          'gemini-3.5-flash-lite',\n        model_source: response.modelVersion\n          ? 'provider'\n          : 'configured',\n        workflow_version: 'v3',\n        input_tokens:\n          usage.promptTokenCount ?? null,\n        output_tokens:\n          usage.candidatesTokenCount ?? null,\n        total_tokens:\n          usage.totalTokenCount ?? null,\n        thinking_tokens:\n          usage.thoughtsTokenCount ?? null,\n        cached_tokens:\n          usage.cachedContentTokenCount ?? null,\n        finish_reason: candidate.finishReason,\n        estimated_cost: null,\n        currency: 'IDR'\n      }\n    }\n  }\n}];"
+      }
+    },
+    {
+      "id": "c1f8280b-ca5e-49c2-b4a4-49a8f9f15e97",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        720,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.response }}",
+        "options": {
+          "responseCode": "={{ $json.status_code }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Mock Gemini API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mock Gemini API": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

@@ -1,0 +1,89 @@
+.env
+.env.*
+!.env.example
+
+.git/
+backups/
+storage/
+vendor/
+node_modules/
+
+*.log
+*.sql
+*.sql.gz
+*.dump
+*.bak
+*.backup
+
+.DS_Store
+Thumbs.db
+
+.phpunit.cache/
+.phpunit.result.cache
+coverage/
+
+docker-compose.override.yml
+docker-compose.override.yml.backup
+
+
+# Laravel dependencies and runtime
+/app/vendor/
+/app/storage/
+/app/bootstrap/cache/*
+/app/.phpunit.cache/
+
+# Runtime and local files
+*.log
+*.tmp
+*.cache
+
+# Local environment and backups
+.env
+.env.*
+!.env.example
+/backups/
+/docker-compose.override.yml
+/docker-compose.override.yml.backup
+
+# Local database and test artifacts
+/app/database/*.sqlite
+/app/.phpunit.result.cache
+/app/test-ai-*.php
+/app/*.bak*
+/app/AGENTS.md
+/app/CLAUDE.md
+
+# Runtime and generated files
+/app/public/hot
+/app/public/build/
+/app/bootstrap/cache/*
+
+# Local database and temporary AI tests
+/app/database/*.sqlite
+/app/.phpunit.result.cache
+/app/test-ai-*.php
+/app/*.bak*
+/app/AGENTS.md
+/app/CLAUDE.md
+
+# Runtime and generated files
+/app/public/hot
+/app/public/build/
+/app/bootstrap/cache/*
+
+# Route backup files
+/app/routes/*.bak*
+
+# Python generated files
+__pycache__/
+*.py[cod]
+
+# Backup files
+*.bak*
+*.backup
+
+# Backup files anywhere in project
+*.bak
+*.bak-*
+*.backup
+*.backup-*
