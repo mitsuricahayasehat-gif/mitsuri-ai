@@ -11,6 +11,16 @@ Komponen ini memungkinkan admin (`is_admin = true`) melakukan **Git Pull & Deplo
 - **Aman untuk data sensitif:** Tidak pernah mengubah `.env`, `N8N_ENCRYPTION_KEY`, volume PostgreSQL, atau volume n8n.
 - **Migrasi database opsional:** `php artisan migrate --force` hanya dijalankan jika admin secara eksplisit mencentang opsi migrasi di modal konfirmasi.
 
+## Deploy & Migrasi Cepat via Terminal Ubuntu
+
+Jika ingin menjalankan pull + backup PostgreSQL otomatis + `composer install` (bila perlu) + `php artisan migrate --force` + clear cache + restart queue dalam satu perintah dari terminal Ubuntu:
+
+```bash
+bash /opt/mitsuri-ai/deploy/deploy-and-migrate.sh
+```
+
+Backup database disimpan di `~/mitsuri-backups/` (di luar folder repo Git, izin `chmod 600`).
+
 ## Instalasi di Ubuntu Server
 
 ### Cara Cepat (Otomatis — Direkomendasikan)
