@@ -28,12 +28,12 @@ class AdminPanelProvider extends PanelProvider
             ->id('admin')
             ->path('admin')
             ->login()
-           ->brandName('Mitsuri AI Agent')
-->brandName('Mitsuri AI Agent')
-->brandLogo(asset('images/branding/mitsuri-logo.png'))
-->darkModeBrandLogo(asset('images/branding/mitsuri-logo.png'))
-->brandLogoHeight('2.5rem')
-->favicon(asset('images/branding/mitsuri-logo.png'))
+            ->passwordReset()
+            ->brandName('Mitsuri AI Agent')
+            ->brandLogo(asset('images/branding/mitsuri-logo.png'))
+            ->darkModeBrandLogo(asset('images/branding/mitsuri-logo.png'))
+            ->brandLogoHeight('2.5rem')
+            ->favicon(asset('images/branding/mitsuri-logo.png'))
 
 
 
