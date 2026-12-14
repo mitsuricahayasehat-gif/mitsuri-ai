@@ -1,0 +1,22 @@
+# Copy to /etc/systemd/system/mitsuri-deploy-runner.service on Ubuntu.
+# Adjust User/Group if your repo & Docker access run under a non-root user.
+
+[Unit]
+Description=Mitsuri AI Local Deploy Runner
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+Group=root
+EnvironmentFile=/etc/mitsuri-deploy-runner.env
+WorkingDirectory=/opt/mitsuri-ai
+ExecStart=/usr/bin/python3 /opt/mitsuri-ai/deploy/deploy-runner.py
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

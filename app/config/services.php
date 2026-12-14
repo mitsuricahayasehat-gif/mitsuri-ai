@@ -35,4 +35,10 @@ return [
         ],
     ],
 
+    'deploy_runner' => [
+        'url' => env('DEPLOY_RUNNER_URL'),
+        'secret' => env('DEPLOY_RUNNER_SECRET'),
+        'timeout' => (int) env('DEPLOY_RUNNER_TIMEOUT', 15),
+    ],
+
 ];
