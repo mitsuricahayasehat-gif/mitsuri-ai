@@ -74,12 +74,27 @@ class ContentImage extends Model
         return is_string($this->path) && trim($this->path) !== '';
     }
 
+    public function previewUrl(): ?string
+    {
+        if (! $this->hasFile()) {
+            return null;
+        }
+
+        return route('admin.content-images.show', ['contentImage' => $this->getKey()]);
+    }
+
     public function publicUrl(): ?string
     {
         if (! $this->hasFile()) {
             return null;
         }
 
-        return Storage::disk($this->disk ?: 'public')->url($this->path);
+        $disk = $this->disk ?: 'public';
+
+        if ($disk === 'public') {
+            return '/storage/' . ltrim($this->path, '/');
+        }
+
+        return Storage::disk($disk)->url($this->path);
     }
 }

@@ -32,7 +32,7 @@ class ImagesRelationManager extends RelationManager
             ->columns([
                 ImageColumn::make('preview')
                     ->label('Preview')
-                    ->getStateUsing(fn (ContentImage $record): ?string => $record->publicUrl())
+                    ->getStateUsing(fn (ContentImage $record): ?string => $record->previewUrl())
                     ->imageHeight(120)
                     ->placeholder('-'),
 
@@ -105,7 +105,7 @@ class ImagesRelationManager extends RelationManager
                     ->icon('heroicon-o-arrow-top-right-on-square')
                     ->color('gray')
                     ->visible(fn (ContentImage $record): bool => $record->hasFile())
-                    ->url(fn (ContentImage $record): ?string => $record->publicUrl(), shouldOpenInNewTab: true),
+                    ->url(fn (ContentImage $record): ?string => $record->previewUrl(), shouldOpenInNewTab: true),
 
                 Action::make('selectPrimary')
                     ->label('Pilih Utama')

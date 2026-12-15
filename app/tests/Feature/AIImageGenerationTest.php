@@ -258,6 +258,17 @@ class AIImageGenerationTest extends TestCase
         $this->assertSame('image/jpeg', $image->mime_type);
         Storage::disk('public')->assertExists($image->path);
 
+        // Preview route returns 200 image/jpeg for admin and 403 for non-admin.
+        $nonAdmin = User::factory()->create(['is_admin' => false]);
+        $this->actingAs($nonAdmin)
+            ->get($image->previewUrl())
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->get($image->previewUrl())
+            ->assertOk()
+            ->assertHeader('Content-Type', 'image/jpeg');
+
         // Approve auto-selects when no primary exists yet.
         $approved = $service->approve($image, $admin->id);
         $this->assertSame(ContentImage::STATUS_APPROVED, $approved->status);
