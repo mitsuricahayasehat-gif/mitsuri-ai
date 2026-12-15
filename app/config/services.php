@@ -41,4 +41,38 @@ return [
         'timeout' => (int) env('DEPLOY_RUNNER_TIMEOUT', 15),
     ],
 
+    'ai_image' => [
+        'default_provider' => env('AI_IMAGE_PROVIDER', 'google'),
+        'default_model' => env('AI_IMAGE_MODEL', 'gemini-2.5-flash-image'),
+        'timeout' => (int) env('AI_IMAGE_TIMEOUT', 120),
+        'providers' => [
+            'google' => [
+                'label' => 'Google Gemini (via n8n)',
+                'enabled' => true,
+                'webhook_url' => env(
+                    'AI_IMAGE_N8N_WEBHOOK_URL',
+                    'http://n8n:5678/webhook/mitsuri-ai/generate-image-v1'
+                ),
+                'workflow_version' => 'image-v1',
+                'default_model' => env('AI_IMAGE_MODEL', 'gemini-2.5-flash-image'),
+                'models' => [
+                    'gemini-2.5-flash-image' => 'Gemini 2.5 Flash Image (Recommended)',
+                    'gemini-2.5-flash-image-preview' => 'Gemini 2.5 Flash Image Preview',
+                    'gemini-3.1-flash-image-preview' => 'Gemini 3.1 Flash Image Preview',
+                    'gemini-3-pro-image-preview' => 'Gemini 3 Pro Image Preview',
+                ],
+            ],
+            'openai' => [
+                'label' => 'ChatGPT / OpenAI (Tahap Selanjutnya)',
+                'enabled' => false,
+                'webhook_url' => env('AI_IMAGE_OPENAI_WEBHOOK_URL'),
+                'workflow_version' => 'openai-image-v1',
+                'default_model' => env('AI_IMAGE_OPENAI_MODEL', 'gpt-image-1'),
+                'models' => [
+                    'gpt-image-1' => 'GPT Image 1 (Coming Soon)',
+                ],
+            ],
+        ],
+    ],
+
 ];

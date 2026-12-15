@@ -1,0 +1,195 @@
+{
+  "name": "Mitsuri AI Image Generation",
+  "active": false,
+  "nodes": [
+    {
+      "id": "e176e9a4-2c7b-4f88-a0c2-5b61f2a10001",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "mitsuri-ai/generate-image-v1",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "a9d7f51b-9c0c-4a48-90b5-57a93180c001"
+    },
+    {
+      "id": "e176e9a4-2c7b-4f88-a0c2-5b61f2a10002",
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body ?? {};\nconst allowedRatios = ['4:5', '1:1', '9:16', '3:4', '16:9'];\nconst requestId = typeof body.request_id === 'string' ? body.request_id.trim() : '';\nconst prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';\nconst provider = typeof body.provider === 'string' ? body.provider.trim().toLowerCase() : 'google';\nconst model = typeof body.model === 'string' && body.model.trim() !== ''\n  ? body.model.trim()\n  : 'gemini-2.5-flash-image';\nconst aspectRatio = typeof body.aspect_ratio === 'string' && allowedRatios.includes(body.aspect_ratio.trim())\n  ? body.aspect_ratio.trim()\n  : '4:5';\n\nconst uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;\nconst modelRegex = /^[a-zA-Z0-9._-]{3,100}$/;\n\nif (!uuidRegex.test(requestId)) {\n  return [{\n    json: {\n      valid: false,\n      status_code: 400,\n      response: {\n        error: { type: 'bad_request', message: 'Invalid or missing request_id.' },\n        metadata: {\n          schema_version: '1.0',\n          request_id: requestId || null,\n          provider: 'google',\n          model,\n          workflow_version: 'image-v1'\n        }\n      }\n    }\n  }];\n}\n\nif (provider !== 'google') {\n  return [{\n    json: {\n      valid: false,\n      status_code: 400,\n      response: {\n        error: { type: 'bad_request', message: 'Unsupported image provider for this workflow.' },\n        metadata: {\n          schema_version: '1.0',\n          request_id: requestId,\n          provider: 'google',\n          model,\n          workflow_version: 'image-v1'\n        }\n      }\n    }\n  }];\n}\n\nif (!prompt || prompt.length > 8000 || !modelRegex.test(model)) {\n  return [{\n    json: {\n      valid: false,\n      status_code: 400,\n      response: {\n        error: { type: 'bad_request', message: 'Invalid prompt or model parameter.' },\n        metadata: {\n          schema_version: '1.0',\n          request_id: requestId,\n          provider: 'google',\n          model,\n          workflow_version: 'image-v1'\n        }\n      }\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    valid: true,\n    request_id: requestId,\n    provider: 'google',\n    model,\n    aspect_ratio: aspectRatio,\n    prompt,\n    gemini_payload: {\n      contents: [\n        {\n          parts: [\n            { text: prompt }\n          ]\n        }\n      ],\n      generationConfig: {\n        responseModalities: ['TEXT', 'IMAGE'],\n        imageConfig: {\n          aspectRatio\n        }\n      }\n    }\n  }\n}];\n"
+      }
+    },
+    {
+      "id": "e176e9a4-2c7b-4f88-a0c2-5b61f2a10003",
+      "name": "Is Request Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-valid-request",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e176e9a4-2c7b-4f88-a0c2-5b61f2a10004",
+      "name": "Google Gemini Image API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        -80
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/{{ $json.model }}:generateContent",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googlePalmApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json.gemini_payload }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 115000
+        }
+      }
+    },
+    {
+      "id": "e176e9a4-2c7b-4f88-a0c2-5b61f2a10005",
+      "name": "Parse & Validate Image Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        940,
+        -80
+      ],
+      "parameters": {
+        "jsCode": "const httpResponse = $input.first().json;\nconst req = $('Validate Request').first().json;\n\nconst statusCode = httpResponse.statusCode;\nconst response = httpResponse.body;\n\nfunction isRecord(value) {\n  return value !== null && typeof value === 'object' && !Array.isArray(value);\n}\n\nfunction parseRetryAfter(headers) {\n  if (headers === undefined || headers === null) {\n    return { valid: true, seconds: null };\n  }\n  if (!isRecord(headers)) {\n    return { valid: false, seconds: null };\n  }\n  const matches = Object.entries(headers).filter(([k]) => k.toLowerCase() === 'retry-after');\n  if (matches.length === 0) return { valid: true, seconds: null };\n  if (matches.length !== 1) return { valid: false, seconds: null };\n\n  const raw = matches[0][1];\n  if (typeof raw !== 'string' || !/^[0-9]{1,10}$/.test(raw.trim())) {\n    return { valid: false, seconds: null };\n  }\n  const seconds = Number(raw.trim());\n  if (!Number.isSafeInteger(seconds) || seconds < 0 || seconds > 900) {\n    return { valid: false, seconds: null };\n  }\n  return { valid: true, seconds };\n}\n\nfunction extractProviderEvidence(status, body, headers) {\n  if (status !== 503) return null;\n  if (\n    !isRecord(body) ||\n    !isRecord(body.error) ||\n    body.error.code !== 503 ||\n    body.error.status !== 'UNAVAILABLE' ||\n    typeof body.error.message !== 'string' ||\n    body.error.message.trim() === ''\n  ) {\n    return null;\n  }\n  if (\n    Object.hasOwn(body, 'candidates') ||\n    Object.hasOwn(body, 'usageMetadata') ||\n    Object.hasOwn(body, 'data')\n  ) {\n    return null;\n  }\n  const retryAfter = parseRetryAfter(headers);\n  if (!retryAfter.valid) return null;\n\n  return {\n    schema_version: '1.0',\n    source: 'provider_http_response',\n    http_status: 503,\n    provider_error_code: 503,\n    provider_error_status: 'UNAVAILABLE',\n    rejection_confirmed: true,\n    temporary_rate_limit: false,\n    retry_after_seconds: retryAfter.seconds\n  };\n}\n\nfunction errorResponse(status, type, message, evidence = null) {\n  return [{\n    json: {\n      status_code: status,\n      response: {\n        error: { type, message },\n        metadata: {\n          schema_version: '1.0',\n          request_id: req.request_id,\n          provider: 'google',\n          model: req.model,\n          workflow_version: 'image-v1'\n        },\n        ...(evidence !== null ? { provider_evidence: evidence } : {})\n      }\n    }\n  }];\n}\n\nif (!Number.isInteger(statusCode)) {\n  return errorResponse(502, 'invalid_response', 'Invalid provider HTTP response.');\n}\n\nif (statusCode < 200 || statusCode >= 300) {\n  const errors = {\n    400: ['bad_request', 'Invalid AI image request.'],\n    401: ['authentication_error', 'AI authentication failed.'],\n    403: ['authentication_error', 'AI access denied.'],\n    404: ['bad_request', 'Configured Gemini image model was not found.'],\n    408: ['timeout', 'AI image request timed out.'],\n    429: ['rate_limit', 'AI rate limit reached.'],\n    500: ['http_error', 'AI provider internal error.'],\n    502: ['http_error', 'AI provider gateway error.'],\n    503: ['service_unavailable', 'AI provider temporarily unavailable.'],\n    504: ['timeout', 'AI provider gateway timeout.']\n  };\n  const [type, message] = errors[statusCode] ?? ['http_error', 'AI provider returned an error.'];\n  const safeStatus = statusCode >= 400 && statusCode <= 599 ? statusCode : 502;\n  const evidence = extractProviderEvidence(statusCode, response, httpResponse.headers);\n  return errorResponse(safeStatus, type, message, evidence);\n}\n\nconst candidate = response?.candidates?.[0];\nif (!candidate) {\n  return errorResponse(502, 'invalid_response', 'Gemini returned no candidate.');\n}\n\nif (candidate.finishReason !== 'STOP') {\n  return errorResponse(502, 'invalid_response', 'Gemini image generation did not complete normally.');\n}\n\nconst parts = Array.isArray(candidate.content?.parts) ? candidate.content.parts : [];\nlet imagePart = null;\nconst textNotes = [];\n\nfor (const part of parts) {\n  if (!isRecord(part)) continue;\n  const inline = isRecord(part.inlineData) ? part.inlineData : (isRecord(part.inline_data) ? part.inline_data : null);\n  if (inline && typeof inline.data === 'string' && inline.data.trim() !== '') {\n    const mime = typeof inline.mimeType === 'string' ? inline.mimeType : (typeof inline.mime_type === 'string' ? inline.mime_type : 'image/png');\n    if (!imagePart) {\n      imagePart = { mime_type: mime, data: inline.data.trim() };\n    }\n  } else if (!part.thought && typeof part.text === 'string' && part.text.trim() !== '') {\n    textNotes.push(part.text.trim());\n  }\n}\n\nif (!imagePart) {\n  return errorResponse(502, 'invalid_response', 'Gemini response did not include an image payload.');\n}\n\nconst usage = isRecord(response?.usageMetadata) ? response.usageMetadata : {};\n\nreturn [{\n  json: {\n    status_code: 200,\n    response: {\n      data: {\n        mime_type: imagePart.mime_type,\n        image_base64: imagePart.data,\n        revised_note: textNotes.length > 0 ? textNotes.join('\\n').slice(0, 1000) : null\n      },\n      metadata: {\n        schema_version: '1.0',\n        request_id: req.request_id,\n        provider: 'google',\n        model: typeof response.modelVersion === 'string' && response.modelVersion.trim() !== ''\n          ? response.modelVersion.trim()\n          : req.model,\n        model_source: typeof response.modelVersion === 'string' && response.modelVersion.trim() !== ''\n          ? 'provider'\n          : 'configured',\n        workflow_version: 'image-v1',\n        aspect_ratio: req.aspect_ratio,\n        input_tokens: Number.isInteger(usage.promptTokenCount) ? usage.promptTokenCount : null,\n        output_tokens: Number.isInteger(usage.candidatesTokenCount) ? usage.candidatesTokenCount : null,\n        total_tokens: Number.isInteger(usage.totalTokenCount) ? usage.totalTokenCount : null,\n        finish_reason: candidate.finishReason,\n        estimated_cost: null,\n        currency: 'IDR'\n      }\n    }\n  }\n}];\n"
+      }
+    },
+    {
+      "id": "e176e9a4-2c7b-4f88-a0c2-5b61f2a10006",
+      "name": "Respond to Webhook",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1180,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.response }}",
+        "options": {
+          "responseCode": "={{ $json.status_code }}"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Is Request Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Request Valid?": {
+      "main": [
+        [
+          {
+            "node": "Google Gemini Image API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Image API": {
+      "main": [
+        [
+          {
+            "node": "Parse & Validate Image Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Validate Image Response": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

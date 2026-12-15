@@ -4,13 +4,34 @@ namespace Tests\Feature;
 
 use App\Models\MailSetting;
 use App\Services\Mail\MailConfigService;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class MailConfigServiceTest extends TestCase
 {
-    use RefreshDatabase;
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $database = DB::connection()->getDatabaseName();
+
+        if ($database !== 'mitsuri_test') {
+            throw new \RuntimeException(
+                "ABORT: PHPUnit terhubung ke {$database}, bukan mitsuri_test."
+            );
+        }
+
+        DB::beginTransaction();
+    }
+
+    protected function tearDown(): void
+    {
+        if (DB::connection()->transactionLevel() > 0) {
+            DB::rollBack();
+        }
+
+        parent::tearDown();
+    }
 
     public function test_it_encrypts_password_and_preserves_it_when_blank_on_update(): void
     {

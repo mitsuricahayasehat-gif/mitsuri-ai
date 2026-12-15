@@ -5,6 +5,7 @@ namespace App\Filament\Resources\ContentVersions;
 use App\Filament\Resources\ContentVersions\Pages\CreateContentVersion;
 use App\Filament\Resources\ContentVersions\Pages\ListContentVersions;
 use App\Filament\Resources\ContentVersions\Pages\ViewContentVersion;
+use App\Filament\Resources\ContentVersions\RelationManagers\ImagesRelationManager;
 use App\Filament\Resources\ContentVersions\Schemas\ContentVersionForm;
 use App\Filament\Resources\ContentVersions\Schemas\ContentVersionInfolist;
 use App\Filament\Resources\ContentVersions\Tables\ContentVersionsTable;
@@ -53,6 +54,13 @@ class ContentVersionResource extends Resource
     public static function canDeleteAny(): bool
     {
         return false;
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            ImagesRelationManager::class,
+        ];
     }
 
     public static function getPages(): array
